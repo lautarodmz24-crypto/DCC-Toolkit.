@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#d7192f">
+<link rel="manifest" href="../manifest.json">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>Reloj de colapso</title>
+<meta name="claude:search" content="Reloj para una partida de rol en una mazmorra por pisos. Un botón descuenta horas al azar del tiempo que le queda al piso, avisa cuando cierran las estancias seguras y abren las escaleras, y pasa al piso siguiente. Fondo blanco con corazones rojos.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;700&display=swap">
+<style>
+/* una tarjeta centrada sobre tela blanca con corazones */
+:root{color-scheme:light;--bg:#fff;--ink:#231417;--red:#d7192f;--dim:#6f585d;--soft:#fff0f1;--amber:#ffd45c}
+body{color:var(--ink);font:15px Inter,system-ui,sans-serif;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cdefs%3E%3Cpath id='h' d='M12 21C5 16 2 12 2 8a5 5 0 0 1 10-1a5 5 0 0 1 10 1c0 4-3 8-10 13z' fill='%23d7192f'/%3E%3C/defs%3E%3Cuse href='%23h' x='6' y='6'/%3E%3Cuse href='%23h' x='42' y='42'/%3E%3C/svg%3E");padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px}
+main{max-width:420px;margin:0 auto;background:var(--bg);border:4px solid var(--red);border-radius:24px;padding:18px;display:flex;flex-direction:column;gap:12px;text-align:center}
+h1{font:20px/1.3 Bungee,Impact,sans-serif;color:var(--red);margin:0;text-wrap:balance}
+#time{font:44px/1.15 Bungee,Impact,sans-serif;font-variant-numeric:tabular-nums}
+#sub,small{color:var(--dim)}
+.bar{height:16px;border:2px solid var(--ink);border-radius:10px;overflow:hidden}
+#fill{height:100%;background:var(--red)}
+.alert{padding:12px;border-radius:12px;font-weight:700}
+#safe{background:var(--amber)}
+#stairs{background:var(--red);color:var(--bg)}
+#news{background:var(--soft);border:2px dashed var(--red)}
+button,select{font:inherit;touch-action:manipulation}
+#go{font:20px Bungee,Impact,sans-serif;background:var(--red);color:var(--bg);border:0;border-radius:16px;padding:18px;box-shadow:0 5px 0 var(--ink);cursor:pointer}
+#go:active{transform:translateY(3px);box-shadow:0 2px 0 var(--ink)}
+#go:disabled{opacity:.4}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1;min-width:0;padding:10px;border:2px solid var(--ink);border-radius:10px;background:var(--bg);color:var(--ink)}
+button:disabled{opacity:.4}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+label{display:flex;gap:8px;align-items:center;justify-content:center;font-size:14px}
+</style>
+<nav style="margin:0 0 14px;text-align:center"><a href="../index.html" style="display:inline-block;padding:8px 16px;border-radius:20px;background:#d7192f;color:#fff;font:bold 14px system-ui,sans-serif;text-decoration:none">← Menú</a></nav>
+
+<main>
+<h1 id="floor"></h1>
+<div id="time"></div>
+<div id="sub"></div>
+<div class="bar"><div id="fill"></div></div>
+<div id="news" class="alert" role="status" hidden></div>
+<div id="safe" class="alert" role="alert" hidden>Las estancias seguras se cerraron.</div>
+<div id="stairs" class="alert" role="alert" hidden>Las escaleras al siguiente piso ya se abrieron.</div>
+<button id="go">Pasa el tiempo</button>
+<div class="row"><button id="undo">Deshacer</button><button id="reset">Reiniciar piso</button></div>
+<div class="row"><select id="pick" aria-label="Elegir piso"></select></div>
+<label><input type="checkbox" id="stop"> Frenar en las alertas (6 h y 3 h)</label>
+<small id="rule"></small>
+</main>
+<script>
+const F=[["Primer Tutorial",120],["Segundo Tutorial",144],["The Over City",192],["The Iron Tangle",240],["The Bubbles",360],["The Hunting Grounds",408],["The Great Race",480],["The Ghosts of Earth",504],["Faction Wars",720]];
+const KEY="reloj-v1",$=id=>document.getElementById(id);
+let s={i:0,h:F[0][1],news:"",stop:true,done:false},past=[];
+try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&F[v.i]&&v.h>=0&&v.h<=F[v.i][1])s=v}catch(e){}
+const span=h=>{const d=Math.floor(h/24),r=h%24;return (d?d+(d===1?" día ":" días "):"")+r+" h"};
+function step(st,roll){
+ const n={...st};let h=st.h-roll;
+ if(st.stop&&st.i>=2){if(st.h>6&&h<6)h=6;else if(st.h>3&&h<3)h=3}
+ h=Math.max(0,h);
+ n.news="Pasaron "+span(st.h-h)+".";
+ if(h===0){
+  if(st.i===F.length-1){n.h=0;n.done=true;n.news+=" El piso 9 fue destruido. Fin de la cuenta."}
+  else{n.i=st.i+1;n.h=F[n.i][1];n.news+=" ¡El piso "+(st.i+1)+" fue destruido! Empieza el piso "+(n.i+1)+"."}
+ }else n.h=h;
+ return n;
+}
+function draw(){
+ const [name,total]=F[s.i];
+ $("floor").textContent="Piso "+(s.i+1)+": "+name;
+ $("time").textContent=span(s.h);
+ $("sub").textContent=s.h+" de "+total+" horas";
+ $("fill").style.width=s.h/total*100+"%";
+ $("news").hidden=!s.news;$("news").textContent=s.news;
+ $("safe").hidden=!(s.i>=2&&s.h<=6&&!s.done);
+ $("stairs").hidden=!(s.i>=2&&s.h<=3&&!s.done);
+ $("go").disabled=s.done;
+ $("undo").disabled=!past.length;
+ $("pick").value=s.i;
+ $("stop").checked=s.stop;
+ $("rule").textContent="Cada toque resta entre 1 h y "+(s.i<3?"1 día":"3 días")+".";
+ try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}
+}
+function set(n){past.push(s);if(past.length>50)past.shift();s=n;draw()}
+F.forEach((f,i)=>$("pick").add(new Option("Ir al piso "+(i+1)+": "+f[0],i)));
+$("go").onclick=()=>set(step(s,1+Math.floor(Math.random()*(s.i<3?24:72))));
+$("undo").onclick=()=>{if(past.length){s=past.pop();draw()}};
+$("reset").onclick=()=>set({...s,h:F[s.i][1],done:false,news:""});
+$("pick").onchange=e=>{const i=+e.target.value;set({...s,i,h:F[i][1],done:false,news:""})};
+$("stop").onchange=e=>{s.stop=e.target.checked;draw()};
+draw();
+</script>

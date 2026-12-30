@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121013">
+<link rel="manifest" href="../manifest.json">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>Criadero por piso</title>
+<meta name="claude:search" content="Generador de criaturas para un juego de rol en solitario en una mazmorra por pisos. Un botón crea monstruos inéditos con estadísticas, secuencia de ataques, botín y debilidad, y los guarda en un bestiario exportable. Interfaz oscura de estilo pulp.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* controles + ficha a la izquierda, bestiario a la derecha (abajo en el celu) */
+:root{color-scheme:dark;--bg:#121013;--panel:#1d1a20;--ink:#f3eee4;--dim:#aaa1ad;--red:#ff4d5e;--acid:#ffd23f;--line:#3a343f}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px}
+.wrap{max-width:1000px;margin:0 auto;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:24px}
+@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr)}}
+section{display:flex;flex-direction:column;gap:12px;min-width:0}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:0;line-height:1.2;text-wrap:balance}
+h1{font-size:30px}h2{font-size:26px;color:var(--acid)}h3{font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:var(--red);margin-top:12px}
+[hidden]{display:none!important}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+label{font-size:12px;color:var(--dim);display:flex;flex-direction:column;gap:2px;flex:1 1 130px}
+select,input,button,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:0}
+input[type=number]{width:100%;box-sizing:border-box}
+button{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acid)}
+#gen{background:var(--red);color:var(--bg);border:0;font:bold 20px Georgia,serif;padding:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--red);padding:16px;border-radius:4px}
+.card p{margin:6px 0;max-width:65ch}
+.stats{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.stats span{border:1px solid var(--line);padding:3px 9px;font-variant-numeric:tabular-nums}
+.stats b{color:var(--acid)}
+.dim{color:var(--dim);font-size:13px}
+.item{border:1px solid var(--line);border-radius:6px;padding:8px;display:flex;gap:6px;align-items:center}
+.item button{padding:4px 9px}
+.item .n{flex:1;min-width:0;text-align:left;border:0;background:none}
+textarea{width:100%;box-sizing:border-box;height:160px}
+</style>
+<nav style="margin:0 0 14px;text-align:center"><a href="../index.html" style="display:inline-block;padding:8px 16px;border-radius:20px;background:#d7192f;color:#fff;font:bold 14px system-ui,sans-serif;text-decoration:none">← Menú</a></nav>
+
+<div class="wrap">
+<section>
+ <h1>Criadero por piso</h1>
+ <div class="row">
+  <label>Piso<select id="floor"><option value="1">Piso 1</option><option value="2">Piso 2</option><option value="3">Piso 3 (anexo, escalado)</option><option value="c">Escalado libre</option></select></label>
+  <label>Rareza<select id="rar"><option value="com">Común</option><option value="gru">Grupo / Variante</option><option value="vet">Veterano</option><option value="bar">Jefe de Barrio</option><option value="may">Jefe mayor / Anomalía</option></select></label>
+ </div>
+ <div class="row">
+  <label>Origen<select id="src"><option value="new">Inventada</option><option value="cx">Del códice comunitario</option></select></label>
+  <label>Tono de la IA<select id="tone"><option value="1">Picante</option><option value="2" selected>Cruel</option><option value="3">Sin filtro</option></select></label>
+ </div>
+ <div class="row">
+  <label>Caos<select id="chaos"><option value="1">Contenido</option><option value="2" selected>Raro</option><option value="3">Desatado</option></select></label>
+  <label>Fase del reloj<select id="phase"><option value="0">Normal</option><option value="6">Últimas 6 h, sin seguras</option><option value="3">Últimas 3 h, escaleras abiertas</option></select></label>
+ </div>
+ <div class="row" id="custom" hidden>
+  <label>Nivel<input id="cLv" type="number" value="14" min="1"></label>
+  <label>DC<input id="cDc" type="number" value="17" min="5"></label>
+  <label>PV<input id="cPv" type="number" value="40" min="1"></label>
+  <label>Dados base (D6)<input id="cD" type="number" value="3" min="1" max="10"></label>
+  <label>Bono de daño<input id="cB" type="number" value="0" min="0"></label>
+ </div>
+ <div class="dim" id="note"></div>
+ <button id="gen">Generar criatura</button>
+ <div class="row"><button id="reDesc" hidden>Re-tirar descripción</button><button id="reAtk" hidden>Re-tirar secuencia y ataques</button></div>
+ <div id="card"></div>
+</section>
+<section aria-label="Bestiario">
+ <h2>Bestiario</h2>
+ <div class="row">
+  <label>Piso<select id="fF"><option value="">Todos</option><option>1</option><option>2</option><option>3</option><option value="c">Libre</option></select></label>
+  <label>Tipo<select id="fR"><option value="">Todos</option></select></label>
+ </div>
+ <label style="flex-direction:row;flex:0;white-space:nowrap"><input type="checkbox" id="fav">Solo favoritas</label>
+ <div id="list" style="display:grid;gap:8px"></div>
+ <h3>Exportar lo filtrado</h3>
+ <div class="row"><button data-x="md">Markdown</button><button data-x="txt">Texto</button><button data-x="json">JSON</button><button id="dl" hidden>Descargar</button></div>
+ <div class="dim" id="msg" role="status"></div>
+ <textarea id="out" hidden readonly aria-label="Exportación"></textarea>
+ <button id="wipe">Vaciar bestiario</button>
+</section>
+</div>
+<script>
+const $=i=>document.getElementById(i);
+const R=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+/* bolsa: no repite una entrada hasta haber usado las otras */
+const bags={};
+const pick=(k,arr)=>{if(!bags[k]||!bags[k].length)bags[k]=arr.map((_,i)=>i);return arr[bags[k].splice(R(0,bags[k].length-1),1)[0]]};
+const T=s=>s.trim().split("\n").map(l=>l.split("|"));
+
+/* SILUETA: nombre | género | anatomía | ataque básico | ataque fuerte | remate */
+const SIL=T(`Perchero|m|Un poste alto sobre tres patas de araña, con ganchos que sostienen manos sueltas|Manotazo colgado|Barrido de ganchos|Abrazo de guardarropa
+Acordeón|m|Un torso plegable que se estira hasta tres metros, con una cara en cada extremo|Pellizco de fuelle|Bramido comprimido|Aplauso de costillas
+Medusa de techo|f|Una campana carnosa pegada al cielorraso, de la que cuelgan cordones umbilicales|Latigazo de cordón|Ahorcada lenta|Caída de campana
+Carretilla|f|Un cuenco de hueso sobre una sola rueda, con brazos largos que se empujan a sí mismos|Atropello corto|Volcada de contenido|Embestida cuesta abajo
+Ciempiés de sillas|m|Una fila de respaldos y patas articuladas que camina sobre paredes|Patada de banqueta|Mordida plegable|Enrosque de comedor
+Buzo|m|Una escafandra enorme con piernitas, llena de algo que golpea el vidrio desde adentro|Cabezazo de bronce|Chorro a presión|Apertura de visor
+Novia de alambre|f|Una figura fina, sin relleno, con velo de tela mosquitera y diez codos|Rasguño de velo|Puntada|Vals estrangulador
+Tortuga buzón|f|Un caparazón cúbico con una ranura dentada y cuatro patas de bebé|Mordida de ranura|Escupida de cartas|Portazo
+Racimo|m|Una docena de cabezas pequeñas unidas por un solo tallo, que rueda y discute|Coro de mordiscos|Rodada|Grito unánime
+Jirafa invertida|f|Un cuello que hace de pierna única y un cuerpo arriba, balanceándose|Coz aérea|Péndulo|Desplome de cuerpo entero
+Maniquí siamés|m|Dos torsos de vidriera soldados por la espalda que caminan de costado|Cachetazo doble|Giro de vidriera|Pinza de dos torsos
+Sapo campana|m|Un anfibio hueco del tamaño de un auto, con un badajo en lugar de lengua|Badajazo|Tañido|Trago entero
+Hiladora|f|Una mujer de cintura para arriba y una rueca de tendones de cintura para abajo|Aguja|Hilo al cuello|Devanado completo
+Cangrejo ropero|m|Un mueble con pinzas, cuyas puertas respiran|Pinza|Cajonazo|Encierro
+Lombriz coronada|f|Un tubo ciego y grueso con un anillo de dedos alrededor de la boca|Tanteo de dedos|Succión|Tragado en anillo
+Farolero|m|Un zancudo encorvado con una jaula de luz donde iría la cabeza|Varazo|Destello|Jaula sobre la presa
+Fotocopiadora|f|Una máquina baja que camina sobre dedos, con una bandeja que mastica y una luz verde que la recorre por dentro|Atasco|Copia en la piel|Trituradora
+Telón|m|Una cortina pesada que se arrastra sola, con bultos de gente que empujan desde atrás|Roce de terciopelo|Envoltura|Fin de función
+Pulpo perchado|m|Un animal de ocho brazos colgado de un riel, que se desliza por la sala como una prenda en una tintorería|Cachetada de ventosa|Tirón al riel|Planchado
+Heladera|f|Un electrodoméstico con patas de cabra, que abre la puerta para mirar con la luz encendida|Portazo|Aliento de freezer|Guardado
+Payador de huesos|m|Un esqueleto con demasiadas costillas, que se las puntea como cuerdas antes de moverse|Rasgueo|Contrapunto|Última copla
+Alfombra|f|Una piel plana con dientes en los bordes, que se hace pasar por decoración|Tropiezo|Enrollado|Sacudida contra la pared
+Cabina de votación|f|Un cubículo con cortina y piernas peludas debajo, con algo adentro que respira apurado|Patada|Cortinazo|Escrutinio
+Bicicleta carnosa|f|Dos ruedas de cartílago unidas por un lomo, con un manubrio que son cuernos|Timbrazo en la cara|Atropello|Vuelta completa`);
+/* MATERIAL: de qué | género no importa | textura | efecto en ataques | botín | debilidad */
+const MAT=T(`cera|Cera tibia que se corre y conserva huellas ajenas|quemadura de cera: -1 a la próxima tirada|bloque de cera sellante|El fuego la ablanda: pierde su bono de daño un turno
+cartílago|Cartílago blanco que cruje como apio|tira al suelo si el daño supera 8|cartílago elástico|Un golpe contundente la desarma: +1D6 de daño recibido
+monedas fundidas|Costra de monedas derretidas, pegajosa al tacto|te arranca algunas monedas|puñado de monedas deformes|Se distrae un turno si le tirás dinero
+papel mojado|Capas de formularios empapados y aún legibles|ceguera parcial: -1 un turno|formulario en blanco del Sistema|El fuego o el filo hacen +1D6
+vidrio soplado|Vidrio turbio con burbujas que se mueven|sangrado 1 por turno hasta vendar|esquirlas afiladas|El sonido fuerte la agrieta: DC -2
+jabón|Masa resbalosa que hace espuma al enojarse|te desarma con 1 en 1D6|pastilla de jabón curativo|El agua la desgasta: 1D6 por turno
+raíces|Raíces trenzadas con tierra de maceta|enreda: huir cuesta +2 DC|semillas inquietas|La sal la marchita
+grasa de freidora|Grasa dorada y crujiente por fuera|resbalón: perdés la posición|frasco de grasa inflamable|Arde con facilidad: 1D6 extra por turno
+peluche|Felpa sucia con relleno que late|terror: -1 a la primera tirada|ojo de botón valioso|Cortar una costura le quita un ataque
+óxido|Chapa oxidada que suelta escamas naranjas|daña la armadura en 1|engranaje útil|El aceite la traba un turno
+tripa inflada|Membranas tensas que chillan al rozarse|explota gas: 1D6 en el área al llegar a 0 PV|vejiga resistente|Pincharla reduce su secuencia un dado por turno
+sal de roca|Cristales gruesos, ásperos y blancos|las heridas arden: no podés curarte ese turno|bolsa de sal gruesa|El agua la disuelve: DC -2
+goma de neumático|Caucho negro que rebota los golpes|te empuja contra la pared|tiras de caucho|El filo la abre, lo contundente rebota
+pan viejo|Corteza dura con moho peludo|tos de esporas: -1 un turno|hogaza sospechosa pero comestible|Mojada se desarma: -1D6 a su daño
+cinta adhesiva|Capas brillantes de cinta que se despegan con ruido|te quedás pegado: perdés la posición|rollo de cinta infinita a medias|El calor la despega: DC -2
+porcelana|Loza fina, fría y rajada|astillas: sangrado 1 por turno|taza intacta, inexplicablemente|Un golpe contundente hace +1D6
+cable pelado|Haces de cobre que chisporrotean|calambre: -1 a la próxima tirada|bobina de cobre|El agua la hace dañarse sola: 1D6
+queso de rallar|Cáscara amarillenta y granulosa que suda|náuseas: no podés tomar pociones ese turno|horma dura como escudo|El fuego la derrite: pierde el bono de daño`);
+const SMELL=["Huele a consultorio dental cerrado","Huele a torta de cumpleaños olvidada","Huele a pileta con demasiado cloro","Huele a moneda chupada","Huele a ropa guardada de un muerto","Huele a pelo quemado y vainilla","Huele a subte en enero","Huele a flores de velorio","Huele a sopa recalentada tres veces","No huele a nada, y eso es peor","Huele a fósforo recién apagado","Huele a perro mojado con perfume caro"];
+/* ANOMALÍA: detalle del Sistema */
+const ANOM=["Lleva una etiqueta de precio que sube cada turno","Un jingle publicitario le suena desde adentro","Flota sobre su cabeza el cartel «en período de prueba»","Repite la última frase que dijiste, con tu voz","Tiene tatuado el logo de un patrocinador que ya quebró","Cada tanto se congela, como esperando que cargue","Los espectadores le mandaron un sombrero y no lo suelta","Sangra confeti","Le falta textura en la espalda: se ve gris liso","El Sistema la anuncia mal y se ofende","Tiene un número de turno de carnicería","Aplaude sola cuando acierta un golpe","Lleva el nombre de un crawler escrito con fibrón","Proyecta la sombra de otra criatura","Pide una reseña de cinco estrellas antes de atacar","Su barra de vida está al revés"];
+/* CONDUCTA: táctica y giro */
+const BEH=["Finge estar muerta una vez, al bajar de la mitad de los PV","Ataca primero a quien lleva la luz","Negocia mientras pelea y cumple la mitad de lo que promete","Retrocede para atraerte a un rincón","Cambia de objetivo si alguien la ignora","Junta objetos del suelo y los usa como escudo","No ataca a quien se quede completamente quieto, salvo en el remate","Se enfurece si la miran a la cara","Huye herida y vuelve con algo en la boca","Imita un pedido de ayuda antes de emboscar","Protege un objeto ridículo por encima de su vida","Marca a una presa y no la suelta","Se cura 1D6 si come basura del lugar","Ataca en silencio y celebra ruidosamente"];
+const TWIST=["Si fallás por 5 o más, repite el daño mínimo","La primera vez que impacta, te roba un objeto pequeño","Anuncia este golpe un turno antes: podés prepararte","Si no hay cobertura, +2 al daño","Después de usarlo queda expuesta: DC -2 hasta su próximo turno","Contra un objetivo caído, tira 1D6 extra","Si sacás un crítico, el ataque rebota contra ella","Te arrastra un tramo hacia la sala vecina","Rompe una fuente de luz","Con menos de la mitad de PV, lo hace con desesperación: +3 al daño"];
+const ROOM=["El piso está pegajoso: huir requiere una tirada previa","Las luces se apagan en cada T3","Una puerta se traba hasta que alguien cante","Suena música de ascensor y nadie puede susurrar","Hay una cinta transportadora que mueve a todos un tramo por turno","El techo baja un poco cada turno","Las estanterías se derrumban con 1 en 1D6","Los espejos repiten el combate con un turno de atraso","El agua llega a los tobillos y conduce electricidad","Una máquina expendedora vende cosas a mitad de combate, a precio doble","Los patrocinadores premian el golpe más ridículo","La gravedad se inclina hacia una pared"];
+const WEAK=["No soporta que la llamen por otro nombre","Ofrecerle comida le hace perder un turno","Tiene un punto blando señalado con una calcomanía","Su secuencia vuelve a T1 si recibe un golpe de 10 o más","No cruza líneas pintadas","Los aplausos la desconcentran: DC -1"];
+const ROLE=T(`Cobrador|m
+Madrina|f
+Suplente|m
+Cajera|f
+Inquilino|m
+Partera|f
+Sereno|m
+Tesorera|f
+Encuestador|m
+Niñera|f
+Verdugo|m
+Recepcionista|f
+Padrino|m
+Tasadora|f`);
+const EPI=T(`Moroso|Morosa
+Insomne|Insomne
+Ofendido|Ofendida
+de Guardia|de Guardia
+sin Turno|sin Turno
+Recién Planchado|Recién Planchada
+de Oferta|de Oferta
+Vitalicio|Vitalicia
+Impuntual|Impuntual
+Devuelto|Devuelta`);
+const BOSSN=["Don Sobrante","La Viuda del Depósito","El Gerente de Abajo","Mamá Trámite","El Último Turno","Santa Humedad","El Heredero del Pasillo","La Gran Liquidación","Doña Ganglio","El Comisionado Blando"];
+const RAR={com:"Común",gru:"Grupo / Variante",vet:"Veterano",bar:"Jefe de Barrio",may:"Jefe mayor / Anomalía"};
+const MAJ={1:"Jefe de Municipio",2:"Jefe de Ciudad",3:"Jefe de Ciudad (estimado)",c:"Anomalía"};
+
+/* CALIBRACIÓN por piso: [nivel min,max, DC min,max, PV min,max, turnos "dados+bono"] */
+const CAL={
+1:{com:[[2,2,10,10,8,12,"1 1"],[3,4,11,12,12,18,"1 2"],[5,6,13,14,16,22,"2 2 3"]],
+   gru:[[3,5,14,15,24,36,"2 3 2"]],vet:[[5,8,13,16,22,32,"2 2 3"]],
+   bar:[[7,9,17,19,40,65,"2+5 3+5 3+5"],[7,9,17,18,45,65,"3+5 3+5 4+6"]],
+   may:[[12,15,20,21,80,110,"3+3 3+3 4+5 5+4"],[12,15,20,21,80,110,"3+7 4+7 4+6 5+7"]]},
+2:{com:[[8,9,13,14,12,20,"1 2"],[9,10,14,15,16,28,"2 2 3"],[11,11,16,16,30,32,"3 3 4"]],
+   gru:[[9,11,16,17,36,40,"2 3 3"]],vet:[[11,12,16,17,30,40,"3 3 4 4"]],
+   bar:[[10,11,19,20,80,90,"3+5 3+5 4+5 4+5"],[11,11,20,20,85,90,"3+6 3+4 4+6 5+6"]],
+   may:[[14,16,22,23,125,140,"4+8 4+8 5+8 5+8 6+8"]]},
+3:{com:[[10,11,15,16,24,30,"2 3"],[11,12,16,17,28,36,"2 3 4"]],gru:[[11,12,17,18,44,56,"2 3 3"]],vet:[[11,12,16,17,34,46,"2 3 4"],[12,12,17,17,36,46,"3 3 4"]],
+   bar:[[12,14,19,20,85,105,"3+5 3+6 4+6 4+6"]],may:[[15,17,21,23,115,150,"3+6 4+6 4+6 5+6"]]}};
+
+function stats(f,r){
+ if(f==="c"){
+  const num=(id,min)=>Math.max(min,Math.round(+$(id).value||min));
+  const m={com:[0,0,1,0],gru:[1,2,2,0],vet:[2,2,1.6,1],bar:[3,4,2.5,3],may:[6,7,4,6]}[r];
+  const d=num("cD",1),b=num("cB",0)+m[3];
+  const seq=[d,d,d+1];if(r==="bar"||r==="may")seq.push(d+1);if(r==="may")seq.push(d+2);
+  return{lv:num("cLv",1)+m[0],dc:num("cDc",5)+m[1],pv:Math.round(num("cPv",1)*m[2]),seq:seq.map(n=>[n,b])};
+ }
+ const c=CAL[f][r],x=c[R(0,c.length-1)];
+ return{lv:R(x[0],x[1]),dc:R(x[2],x[3]),pv:R(x[4],x[5]),seq:x[6].split(" ").map(t=>{const[d,b]=t.split("+");return[+d,+b||0]})};
+}
+const dmg=([d,b],extra)=>d+"D6"+(b+extra?"+"+(b+extra):"");
+function attrs(f,r){
+ const major=r==="may",a=[R(major?3:0,major?7:6),R(0,major?5:5),R(major?4:2,major?8:6),R(-1,5),R(-3,major?7:5)];
+ const up=f==="2"?1:f==="3"?2:0;
+ return["FUE","DES","CON","INT","CAR"].map((n,i)=>{const v=a[i]+(i<3?up:0);return n+" "+(v<0?v:"+"+v)}).join(", ");
+}
+/* VOZ DE LA IA: textos originales; {p} = número de piso */
+const HOOK=["Atención, televidentes: llegó contenido.","Uf. Otra vez vos. Bueno, mirá lo que te traje.","Noticia buena para la audiencia, pésima para tu columna.","Los números venían flojos, así que solté esto.","Felicitaciones: acabás de convertirte en el segmento principal.","Me pidieron que te explique a qué te enfrentás. No me pagan para que te importe.","Nueva amiga en la sala. Saludá, que hay cámara.","Iba a ponerte algo fácil. Después vi el rating.","Suspiro. Criatura. Vos. Ya conocés la rutina.","El departamento legal aclara que esto cuenta como vecino."];
+const JAB=["La diseñé en mi descanso, que no existe, así que imaginate el humor.","Tiene más seguidores que vos, y todavía no hizo nada.","Si te mata en los primeros diez segundos, meto una repetición en cámara lenta.","Probamos el prototipo con un crawler. El video rindió muchísimo.","No le tengas lástima. Ella no sabe qué es eso, y yo tampoco.","Tu plan es encantador. Ya vendí el espacio publicitario de su fracaso.","Los patrocinadores apostaron contra vos. Todos. Hasta el de las pastillas.","Te daría un consejo, pero la última vez bajó la audiencia.","Intentá morir de perfil, que de frente no das bien.","Si sobrevivís, voy a tener que reescribir el final, y odio trabajar."];
+const BYE=["Dale. No tengo todo el ciclo.","Sonreí, que es para la promo.","Suerte. Es una fórmula, no la siento.","Volvemos después de la pausa. Vos, quizás no.","Mucho éxito, pedazo de relleno de temporada.","Ya preparé tu placa de homenaje. Tiene un error de ortografía."];
+const SPICE={2:["Mirá esa cara de no haber leído ningún tutorial. Divino.","Sos el motivo por el que existe el botón de adelantar.","Tu mejor atributo es que ocupás poco en el piso cuando caés."],
+ 3:["Dale, pelotudo heroico, andá a abrazarla.","Te va a cagar a palos y yo voy a poner música alegre.","Qué manera de ser boludo con tanta confianza, me emociona.","Si la quedás, que sea rápido: tengo otros inútiles que filmar."]};
+function voz(){
+ const t=+$("tone").value;
+ const jab=t>1&&Math.random()<.5?pick("sp"+t,SPICE[t]):pick("jab",JAB);
+ return{open:pick("hk",HOOK),jab,bye:t===1?BYE[pick("by1",[0,1,2,3])]:pick("by",BYE)};
+}
+/* CÓDICE: nombre|pisos|tipo|nivel|DC|PV|dados por turno|giro|botín */
+const CX=T(`Amphibihound|23|Común|10|15|24|2 3|Se ríe de tus fallos y golpes|glándula acústica, monedas
+Blood Moth Hatchling|2|Enjambre|8|14|14|1 2|+1D6 si hay heridas|capullo seco
+Blood Moth Hive Guard|23|Élite|11|16|34|2 3 3|Se aferra: +4 DC para huir|aguijón dentado, quitina
+Boom Boxers|23|Común|10|15|28|2 2 4|El ruido delata posiciones|parlante roto, chatarra
+Broadbrow|23|Veterano|11|16|36|2 3 3|-1D4 al atacarla de frente|astas, monedas
+Cacophony Feral Daemons: Instinct|3|Élite|12|17|34|2 3 4|Complica los conjuros|diapasón negro, monedas
+Centaminotaurtaur|3|Élite|12|17|42|3 3 4|Carga en línea recta|herrajes, armas
+Cheromb|23|Común|9|14|12|1 3|Insultarla reduce su explosión|ceniza dorada
+Crabby Pants|23|Común|10|15|20|2 2|Estado «The Taint»: bloquea la curación|caparazón, pomada dudosa
+Decay Moths|23|Enjambre|9|14|8|1 1|Degradan la armadura|polvo corrosivo
+Drop Bear|2|Emboscador|9|15|22|3 2|Actúa primero desde el techo|corteza de eucalipto
+Equitaur|3|Común|11|15|28|2 3|Peligroso en manada|sombrero, munición, monedas
+Fiendish Fowl|23|Común|10|15|18|2 3|Deja un huevo trampa|plumas chamuscadas
+Flesh-Eating Furby|23|Común|10|15|22|2 3|Grita y atrae mobs|engranajes, pila gastada
+Furbe|23|Común|11|16|26|2 3|Caza en manada|glándula ácida
+Goodbye Kitty|23|Asesino|11|16|24|2 3 4|+1D6 en emboscada|cuchillos, moño
+Gremlock|23|Cambiante|10|15|26|2 3 4|Muta con la fase del reloj|garras, monedas
+H.R Representative|23|Hostil|10|15|24|2 3|Puede traicionar aliados y NPC|carpeta, sello, monedas
+Least Sheol Cock|2|Común|9|14|18|2 2|Aturde si fallás por 5 o más|cresta, monedas
+Lightning Elemental|3|Élite|12|17|36|3 3 4|Ignora la armadura metálica ligera|bobina, núcleo eléctrico
+Marmic|2|Mímico|8|14|16|2 2|Se disfraza de suministro|frasco intacto, monedas
+Midge|2|Enjambre|8|13|14|1 2|+1 DC por cada aliado cercano|monedas pequeñas
+Moblins|23|Común|10|15|26|2 3|Te extorsionan por el botín|traje, monedas, arma ligera
+Moth Woman|3|Veterano|12|16|38|2 3 4|Si no esquivás, quedás marcado con una larva|seda, aguijón, poción
+Mother Smother|3|Élite|12|17|44|2 3 4|Inmoviliza en T3|manoplas, tela pastel
+Negative Nancy|23|Común|10|15|22|2 3|Copia tu última táctica|chatarra, monedas
+Nimbus Angel|3|Élite|12|16|40|2 4|Se oculta como nube|vapor condensado, monedas
+Orcestra|3|Veterano|12|17|40|2 3 4|Afecta a toda la sala|instrumento arma, armadura
+Palm Trees|23|Común|10|15|30|2 3|Pasivas si no comés carne ni monstruos|fibra, cocos pesados
+Primate Pikers|2|Común|9|14|24|2 3|Alcance extra al empezar|lanza, monedas
+Raving Crow Mage|23|Élite|11|16|28|2 3|Ceguera al grito de «¡Tengo tus ojos!»|papel aluminio, pergamino
+Ruminian Lightfoot Scout|2|Común|9|14|20|2 2|Llama refuerzos|arco, carcaj, monedas
+Seahuagin|23|Común|10|15|26|2 3|Cobra deuda extra|tridente, monedas
+Shivigator|3|Élite|12|17|38|3 3 4|DR 2 extra|cuchillas, escama radiactiva
+Siltback Stilljaw|23|Emboscador|11|16|32|2 4|Se sumerge después de agarrar|piel, monedas
+Simian Skewers|2|Común|9|14|20|1 2|Emboscada en barril|barril, lanzas, monedas
+Skeletal Salaryman|2|Común|9|14|22|2 2|Se enfurece si lo interrumpís|corbata, chatarra, monedas
+Snow Stomper|3|Élite|12|17|46|3 3 4|Aplasta a los caídos|piel gruesa, monedas
+Stilljaw Hunter|23|Común|10|15|28|2 3|Lanza proyectiles improvisados|botellas, piel, monedas
+The Black Knight|3|Anomalía|12|16|36|2 2 3|Revive cada 3 días salvo una parte|armadura negra
+The Granite-Tooth Striped Bastard|23|Común|11|16|24|2 3|Roba botín del inventario|dientes de granito, botín robado
+The Queue Jumper|3|Anomalía|11|16|24|2 2|Intercambia posiciones; se puede capturar|botón equipable
+Tuskling Farmhoof|2|Común|8|13|20|1 2|Torpe al levantarse|herramienta, tubérculos
+Undead Intern|2|Común|8|13|16|1 2|Sin paga, cero miedo|termo, monedas
+Venusian Deathtrap|2|Común|9|14|26|2 3|Crece al devorar cuerpos|savia ácida
+Wom-Batter Hatter|23|Común|10|15|24|2 3|Apunta a las rodillas|bate, sombrero
+Yakuza|23|Veterano|11|16|34|2 2 3|Acepta sobornos y tratos|traje, monedas, arma`);
+/* jefes del códice (sin piso): nombre|tipo|nivel|DC|PV|atributos|turnos|giro|botín */
+const CXB=T(`Aremhic|bar|13|19|95|6 3 6 3 0|3+6 3+6 4+6 4+6||trofeo quimérico, armadura, monedas
+Big-Bill-in-a-Blanket|bar|13|19|105|7 1 7 -1 -2|3+7 3+7 4+7|Devora esbirros; punto blando trasero|armadura porcina, esteroides
+Capital Capitalism|bar|14|20|100|5 2 6 4 5|3+5 3+5 4+5|Suelta monedas al recibir daño y roba al golpear|lingotes, objeto mágico
+Casso B Wary|bar|13|19|88|5 6 4 2 3|3+6 3+6 3+6|Se acelera con pocos PV|guitarra-arma, monedas
+Cat O'Nine Lives|may|16|21|110|5 7 5 4 6|3+5 4+5 4+5 5+5||reliquia felina, monedas
+Deja Who?|bar|13|19|85|4 5 4 5 6|2+4 2+4 3+4|Se infiltra como aliado|máscara, objeto mágico menor
+Doom Scroller|bar|12|18|75|2 3 4 5 2|2+5 2+5 2+5|Revive con botín cada vez peor|chatarra, monedas
+Fiendish Farmer|bar|14|20|92|6 3 5 3 1|3+6 3+6 4+6|Invoca una bandada ígnea|horca, huevos, monedas
+Fluff the "Dragon"|may|15|21|115|6 2 6 2 4|3+6 4+6 4+6 5+6|Fuego real; alguien llora adentro|disfraz, reliquia, monedas
+Gelid, The Coalescent Mire|bar|14|19|100|5 2 7 0 -2|3+5 3+5 4+5|Se divide al bajar de PV (variante de Limos)|núcleo de lodo, monedas
+Giant Mutated Potato Head|bar|14|20|105|7 2 7 1 -1|3+7 3+7 4+7|Absorbe y lanza partes|tubérculo mutado, armadura
+Gigi Bloodmaw|bar|16|21|130|8 3 7 0 -2|4+8 4+8 5+8 5+8|Atracción fallida con mordida brutal|diente gigante, reliquia`);
+const seqOf=s=>s.split(" ").map(t=>{const[d,b]=t.split("+");return[+d,+b||0]});
+const TRICK=["Tiene vidas múltiples: la primera vez que cae, vuelve con la mitad de PV","Cambia de táctica al bajar de la mitad de PV","Ataca primero a quien esté más herido"];
+function fromCodex(f,r){
+ const sign=v=>+v<0?v:"+"+v;
+ let pool;
+ if(r==="bar"||r==="may")pool=CXB.filter(x=>x[1]===r);
+ else{const types={com:["Común","Enjambre","Mímico","Asesino","Cambiante","Hostil","Emboscador"],gru:["Enjambre"],vet:["Veterano","Élite","Anomalía"]}[r];
+  pool=CX.filter(x=>types.includes(x[2])&&(f==="c"||x[1].includes(f)))}
+ if(!pool.length)return null;
+ const x=pick("cx"+f+r,pool),b=r==="bar"||r==="may";
+ const c={cx:x[0],kind:b?"":x[2],name:x[0],lv:+x[b?2:3],dc:+x[b?3:4],pv:+x[b?4:5],base:seqOf(x[b?6:6]),
+  twist:b?(x[7]||TRICK[x[0]==="Cat O'Nine Lives"?0:1]):x[7],loot:x[8],
+  attr:b?x[5].split(" ").map((v,i)=>["FUE","DES","CON","INT","CAR"][i]+" "+sign(v)).join(", "):""};
+ return c;
+}
+const boss=c=>c.r==="bar"||c.r==="may";
+
+function describe(c){
+ const v=voz();
+ if(c.cx){c.desc=[v.open+" "+c.name+".",v.jab,v.bye];return}
+ const s=SIL[c.sil],m=MAT[c.mat];
+ c.desc=[v.open,s[2]+". "+m[1]+". "+pick("sm",SMELL)+".",pick("an",ANOM)+". "+v.jab,v.bye];
+}
+function attacks(c){
+ const s=c.cx?["","","","Golpe","Embestida","Remate"]:SIL[c.sil],m=c.cx?["","","",""]:MAT[c.mat];
+ let seq=c.base.map(x=>[...x]);
+ if(c.variant){const d=seq[0][0];seq=[[Math.max(1,d-1),0],[d+1,0],[Math.max(1,d-1),0]]}
+ const sizes=[...new Set(seq.map(x=>x[0]*10+x[1]))].sort((a,b)=>a-b);
+ const n=Math.max(1,sizes.length);
+ c.turns=seq.map(x=>{const rank=sizes.indexOf(x[0]*10+x[1]);return{roll:x,a:n===1?0:Math.round(rank*(Math.min(n,3)-1)/(n-1))}});
+ const used=Math.max(...c.turns.map(t=>t.a))+1;
+ c.atk=[0,1,2].slice(0,used).map(i=>({n:s[3+i],e:i===used-1?m[2]:"",g:pick("tw",TWIST)}));
+ if(!c.atk.some(a=>a.e))c.atk[0].e=m[2];
+ if(c.cx)c.atk[c.atk.length-1].g=c.twist;
+}
+function create(){
+ const f=$("floor").value,r=$("rar").value,ch=+$("chaos").value;
+ if($("src").value==="cx"){
+  const x=fromCodex(f,r);if(!x)return null;
+  const c={...x,id:Date.now()+"-"+R(0,9999),f,r,phase:+$("phase").value,fav:false,group:false,variant:false,
+   beh:pick("be",BEH),weak:pick("we",WEAK),anom:"",room:ch===3?pick("rm",ROOM):""};
+  describe(c);attacks(c);return c;
+ }
+ const sil=pick("sil",SIL.map((_,i)=>i)),mat=pick("mat",MAT.map((_,i)=>i));
+ const st=stats(f,r),variant=r==="gru"&&Math.random()<.5;
+ if(variant&&f!=="c"){const com=stats(f,"com");st.lv=com.lv+1;st.dc=com.dc+1;st.pv=com.pv+4;st.seq=com.seq}
+ else if(variant){st.pv=Math.round(st.pv*.6)}
+ const s=SIL[sil],m=MAT[mat],g=s[1]==="f"?1:0;
+ let name;
+ if(r==="may")name=pick("bn",BOSSN)+", "+s[0]+" de "+m[0];
+ else{const k=R(0,2),ro=pick("ro",ROLE);
+  name=k===0?(ro[1]==="f"?"La ":"El ")+ro[0]+" de "+m[0]:k===1?s[0]+" "+pick("ep",EPI)[g]:s[0]+" de "+m[0]}
+ const loot=[m[3]];
+ loot.push(r==="may"?"objeto mágico"+(f==="1"?"":" mayor")+", armadura, monedas":r==="bar"?"objeto mágico menor, armadura, monedas":r==="vet"?pick("lv",["pieza de armadura, monedas","poción de recuperación","arma ligera, monedas"]):pick("lc",["monedas","chatarra","nada más","monedas y chatarra"]));
+ const c={id:Date.now()+"-"+R(0,9999),f,r,name,variant,group:r==="gru"&&!variant,sil,mat,lv:st.lv,dc:st.dc,pv:st.pv,base:st.seq,
+  phase:+$("phase").value,fav:false,loot:loot.join("; "),attr:(r==="bar"||r==="may")?attrs(f,r):"",
+  beh:pick("be",BEH),weak:Math.random()<.65?m[4]:pick("we",WEAK),
+  anom:ch===3?pick("an2",ANOM):"",room:(ch===3||(ch===2&&(r==="bar"||r==="may")))?pick("rm",ROOM):""};
+ describe(c);attacks(c);return c;
+}
+const typeName=c=>c.cx?"Códice, "+(c.r==="bar"?"Jefe de Barrio":c.r==="may"?"Jefe de Municipio":c.kind):c.r==="may"?MAJ[c.f]:c.r==="gru"?(c.group?"Grupo (ficha única)":"Variante"):RAR[c.r];
+const floorName=c=>c.f==="c"?"Escalado libre":"Piso "+c.f;
+/* una sola fuente de secciones para pantalla y exportación */
+function parts(c){
+ const extra=c.phase===6?1:0;
+ const seq=c.turns.map((t,i)=>"T"+(i+1)+" "+dmg(t.roll,extra)+" ("+c.atk[t.a].n+")").join(", ")+" (repite)";
+ const stat=[["Nv.","~"+c.lv],["DC",c.dc],["PV",c.pv]];
+ if(c.r==="vet"&&c.f!=="1")stat.push(["Huir, DC",c.dc*2]);
+ const ph=c.phase===6?"Sin estancias seguras: ataca con desesperación (+1 al daño, ya incluido en la secuencia).":c.phase===3?"Escaleras abiertas: se planta entre vos y la bajada. Huir de ella cuesta +2 DC.":"";
+ const sec=[["Descripción",[...c.desc.slice(0,-1),c.anom?c.anom+".":"",...c.desc.slice(-1)].filter(Boolean)],["Secuencia",[seq]],
+  ["Ataques",c.atk.map((a,i)=>{const d=[...new Set(c.turns.filter(t=>t.a===i).map(t=>dmg(t.roll,extra)))].join(" / ");return a.n+" ("+d+")."+(a.e?" Efecto: "+a.e+".":"")+" Giro: "+a.g+"."})],
+  ["Conducta",[c.beh+"."]],["Debilidad",[c.weak+"."]]];
+ if(c.cx&&(c.r==="bar"||c.r==="may"||c.f==="c"))sec.push(["Nota",["Ficha del códice con sus números originales, sin escalar al piso."]]);
+ if(c.group)sec.push(["Grupo",["Varios cuerpos, una sola ficha: comparten PV y secuencia."]]);
+ if(c.room)sec.push(["Regla de sala",[c.room+"."]]);
+ if(ph)sec.push(["Fase del reloj",[ph]]);
+ sec.push(["Botín",[c.loot+"."]]);
+ return{sub:floorName(c)+", "+typeName(c),stat,attr:c.attr,sec};
+}
+function asText(c,md){
+ const p=parts(c),h=x=>md?"**"+x+":**":x+":";
+ return(md?"## ":"")+c.name+(c.fav?" ★":"")+"\n"+p.sub+"\n"+p.stat.map(s=>s[0]+" "+s[1]).join(" | ")+(p.attr?"\nAtributos: "+p.attr:"")+"\n"+
+  p.sec.map(([t,l])=>"\n"+h(t)+"\n"+l.map(x=>(md?"- ":"  ")+x).join("\n")).join("\n");
+}
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
+let book=[],cur=null;
+const KEY="criadero-v1";
+try{const v=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(v))book=v.filter(c=>c&&c.turns&&c.atk&&c.desc)}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(book))}catch(e){}};
+function show(){
+ const box=$("card");box.textContent="";
+ $("reDesc").hidden=$("reAtk").hidden=!cur;
+ if(!cur){box.append(el("p","Elegí piso y rareza, y tocá «Generar criatura».","dim"));return}
+ const p=parts(cur),a=el("article",undefined,"card");
+ a.append(el("h2",cur.name),el("div",p.sub,"dim"));
+ const st=el("div",undefined,"stats");p.stat.forEach(([k,v])=>{const s=el("span",k+" ");s.append(el("b",v));st.append(s)});a.append(st);
+ if(p.attr)a.append(el("p",p.attr));
+ p.sec.forEach(([t,l])=>{a.append(el("h3",t));l.forEach(x=>a.append(el("p",x)))});
+ box.append(a);
+}
+const filtered=()=>book.filter(c=>(!$("fF").value||c.f===$("fF").value)&&(!$("fR").value||c.r===$("fR").value)&&(!$("fav").checked||c.fav));
+function list(){
+ const L=$("list");L.textContent="";
+ const v=filtered();
+ if(!v.length)L.append(el("div",book.length?"Nada coincide con el filtro.":"Las criaturas que generes se guardan acá.","dim"));
+ v.forEach(c=>{const row=el("div",undefined,"item");
+  const star=el("button",c.fav?"★":"☆");star.setAttribute("aria-label","Favorita");star.onclick=()=>{c.fav=!c.fav;save();list()};
+  const n=el("button",c.name,"n");n.append(el("div",floorName(c)+", "+typeName(c),"dim"));n.onclick=()=>{cur=c;show();$("card").scrollIntoView({behavior:"smooth",block:"nearest"})};
+  const del=el("button","✕");del.setAttribute("aria-label","Borrar");del.onclick=()=>{book=book.filter(x=>x!==c);if(cur===c){cur=null;show()}save();list()};
+  row.append(star,n,del);L.append(row)});
+}
+$("gen").onclick=()=>{const made=create();
+ if(!made){cur=null;show();$("card").firstChild.textContent="El códice no tiene esa combinación de piso y rareza. Probá otra, o elegí «Inventada».";return}
+ cur=made;book.unshift(cur);save();show();list()};
+$("reDesc").onclick=()=>{describe(cur);save();show()};
+$("reAtk").onclick=()=>{if(!cur.cx&&cur.f!=="c"&&!cur.variant)cur.base=stats(cur.f,cur.r).seq;attacks(cur);save();show()};
+function note(){
+ const f=$("floor").value;
+ $("custom").hidden=f!=="c";
+ $("note").textContent=f==="3"?"El bestiario base cubre los pisos 1 y 2. El piso 3 se calibra con el códice comunitario, y sus jefes son estimados.":f==="c"?"Poné los valores de una criatura común. La rareza los escala.":"";
+}
+$("floor").onchange=note;
+Object.entries(RAR).forEach(([k,v])=>$("fR").add(new Option(v,k)));
+["fF","fR","fav"].forEach(i=>$(i).onchange=list);
+let last={text:"",ext:"txt"};
+document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{
+ const v=filtered();if(!v.length){$("msg").textContent="No hay criaturas para exportar.";return}
+ const x=b.dataset.x;
+ last={ext:x,text:x==="json"?JSON.stringify(v.map(c=>{const p=parts(c);return{nombre:c.name,piso:floorName(c),tipo:typeName(c),favorita:c.fav,estadisticas:Object.fromEntries(p.stat),atributos:p.attr||undefined,secciones:Object.fromEntries(p.sec)}}),null,2):v.map(c=>asText(c,x==="md")).join(x==="md"?"\n\n---\n\n":"\n\n=====\n\n")};
+ const o=$("out");o.hidden=false;o.value=last.text;
+ $("dl").hidden=false;
+ const manual=()=>{o.select();$("msg").textContent="Texto seleccionado: copialo a mano."};
+ navigator.clipboard?navigator.clipboard.writeText(last.text).then(()=>$("msg").textContent="Copiado al portapapeles ("+v.length+").",manual):manual();
+});
+$("dl").onclick=()=>{const a=el("a");a.href=URL.createObjectURL(new Blob([last.text],{type:"text/plain"}));a.download="bestiario."+last.ext;a.click()};
+let armed;
+$("wipe").onclick=e=>{if(!armed){armed=setTimeout(()=>{armed=0;e.target.textContent="Vaciar bestiario"},3000);e.target.textContent="Tocá otra vez para borrar todo";return}clearTimeout(armed);armed=0;e.target.textContent="Vaciar bestiario";book=[];cur=null;save();show();list()};
+note();show();list();
+</script>
